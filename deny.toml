@@ -3,7 +3,6 @@ version = 2
 unmaintained = "workspace"
 unused-ignored-advisory = "allow"
 ignore = [
-    { id = "RUSTSEC-2023-0071", reason = "Local RSA private-key signing is rejected; RSA remains only for host keys and external ssh-agent identities." },
     { id = "RUSTSEC-2026-0194", reason = "Transitive plist XML parsing is limited to trusted local Tauri build and bundle metadata until plist upgrades quick-xml." },
     { id = "RUSTSEC-2026-0195", reason = "plist uses quick_xml::Reader, not the affected NsReader namespace resolver; remove after the next compatible plist upgrade." },
 ]

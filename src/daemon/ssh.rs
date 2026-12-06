@@ -196,13 +196,6 @@ pub enum SshError {
     )]
     EncryptedIdentity { path: PathBuf },
 
-    #[error(
-        "identity file {path} contains an RSA private key; sloosh refuses local RSA signing \
-         because the available implementation has a timing side channel. Add it to ssh-agent \
-         (`ssh-add {path}`), or use an Ed25519/ECDSA key file."
-    )]
-    UnsafeRsaIdentity { path: PathBuf },
-
     #[error("could not load key file {path} — check its format and read permissions. ({source})")]
     KeyFileLoad {
         path: PathBuf,
@@ -1548,14 +1541,9 @@ async fn authenticate<H: russh::client::Handler>(
     }
 
     let mut encrypted_identities = Vec::new();
-    let mut unsafe_rsa_identities = Vec::new();
     for path in &host_cfg.identity_files {
         match russh::keys::load_secret_key(path, None) {
             Ok(key) => {
-                if reject_unsafe_local_rsa(&key, path).is_err() {
-                    unsafe_rsa_identities.push(path.clone());
-                    continue;
-                }
                 let key = Arc::new(key);
                 let with_hash = PrivateKeyWithHashAlg::new(key, hash_alg);
                 match handle
@@ -1581,9 +1569,6 @@ async fn authenticate<H: russh::client::Handler>(
     if let Some(path) = encrypted_identities.into_iter().next() {
         return Err(SshError::EncryptedIdentity { path });
     }
-    if let Some(path) = unsafe_rsa_identities.into_iter().next() {
-        return Err(SshError::UnsafeRsaIdentity { path });
-    }
     Err(SshError::AuthFailed {
         host: host_cfg.alias.clone(),
     })
@@ -1602,19 +1587,6 @@ fn auth_matches_system_agent_policy(
         ) => false,
         None => host_cfg.is_some_and(config_uses_system_agent_only),
     }
-}
-
-fn reject_unsafe_local_rsa(key: &PrivateKey, path: &Path) -> Result<(), SshError> {
-    reject_unsafe_local_rsa_algorithm(key.algorithm(), path)
-}
-
-fn reject_unsafe_local_rsa_algorithm(algorithm: Algorithm, path: &Path) -> Result<(), SshError> {
-    if matches!(algorithm, Algorithm::Rsa { .. }) {
-        return Err(SshError::UnsafeRsaIdentity {
-            path: path.to_path_buf(),
-        });
-    }
-    Ok(())
 }
 
 fn load_vault_key_file(path: &Path) -> Result<PrivateKey, SshError> {
@@ -2731,23 +2703,5 @@ Host myhost
         assert!(msg.contains("ssh-agent"), "{msg}");
         assert!(msg.contains("IdentityFile"), "{msg}");
         assert!(msg.contains("ssh-add"), "{msg}");
-    }
-
-    #[test]
-    fn rsa_private_key_files_are_rejected_before_authentication() {
-        let path = Path::new("/tmp/id_rsa");
-        let error = reject_unsafe_local_rsa_algorithm(
-            Algorithm::Rsa {
-                hash: Some(HashAlg::Sha256),
-            },
-            path,
-        )
-        .expect_err("RSA must fail closed");
-        let message = error.to_string();
-        assert!(message.contains("timing side channel"), "{message}");
-        assert!(message.contains("ssh-add"), "{message}");
-
-        reject_unsafe_local_rsa_algorithm(Algorithm::Ed25519, Path::new("/tmp/id_ed25519"))
-            .expect("Ed25519 remains supported");
     }
 }

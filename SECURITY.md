@@ -472,8 +472,7 @@ failures may be suppressed for 60 seconds and later reported with a count;
 fail-closed request errors are still returned to every caller. Desktop command
 adapters never render an unexpected wire response through `Debug`.
 
-Sloosh retains RSA public-key interoperability for host keys and ssh-agent
-identities, but never signs RSA locally. Vault KeyFile profiles use unencrypted
+Vault KeyFile profiles use unencrypted
 Ed25519/ECDSA keys directly. RSA and encrypted OpenSSH key files instead supply
 their public identity: Sloosh asks the external ssh-agent to authenticate with
 that exact public key at most once, never another identity. OpenSSH's public
@@ -492,7 +491,9 @@ SSH_AUTH_SOCK must match the daemon; encrypted keys require SSH_ASKPASS or
 manual loading. Other clients of that agent gain use of the key. Sloosh does
 not configure persistence, decrypt these keys, or generate public-key sidecars.
 SSH-config hosts retain their existing agent-first, then unencrypted
-IdentityFile authentication order, including rejection of local RSA signing.
+IdentityFile authentication order. Unencrypted RSA files use the patched
+RustCrypto RSA implementation; the RUSTSEC-2023-0071 advisory is not exempted
+from dependency checks.
 
 Audit writes are best-effort. Audit is operational evidence, not an
 append-only, remote, signed, or tamper-resistant security control.

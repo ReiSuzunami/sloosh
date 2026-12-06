@@ -223,6 +223,7 @@ Aliases are stable identities and cannot be renamed. Run
 Hosts not stored in the vault fall back to OpenSSH configuration. Sloosh
 understands `Host`, `HostName`, `Port`, `User`, `IdentityFile`, `ProxyJump`,
 and `IdentityAgent`, including global defaults before the first `Host`.
+Sloosh tries the agent first, then unencrypted `IdentityFile` keys, including RSA.
 `Include` supports nested files, multiple quoted paths, `~/` expansion, and
 lexically ordered globs. Relative paths use `~/.ssh`, including nested files;
 unmatched patterns are ignored. Conditional `Host` includes retain their scope.

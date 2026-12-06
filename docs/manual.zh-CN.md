@@ -173,7 +173,8 @@ alias 是稳定身份，不能改名。所有选项见 `sloosh host add --help` 
 
 未存入 vault 的主机会回退到 OpenSSH 配置。Sloosh 支持 `Host`、`HostName`、
 `Port`、`User`、`IdentityFile`、`ProxyJump` 与 `IdentityAgent`，也支持首个
-`Host` 前的全局默认值。`Include` 支持嵌套文件、多个带引号路径、`~/` 展开与按
+`Host` 前的全局默认值。Sloosh 先尝试 Agent，再尝试未加密的 `IdentityFile`（包括 RSA）。
+`Include` 支持嵌套文件、多个带引号路径、`~/` 展开与按
 字典序加载的通配符；嵌套文件中的相对路径也以 `~/.ssh` 为基准。未匹配的路径
 忽略，`Host` 条件作用域保持隔离。文件不可读、超出包含限制、动态 `%`/`$` 路径、
 `~user` 与递归 `**` 通配符仍会拒绝解析，不会静默丢失连接设置。

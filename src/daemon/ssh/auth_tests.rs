@@ -280,6 +280,61 @@ impl russh::server::Handler for TestServer {
     }
 }
 
+#[tokio::test]
+async fn ssh_config_rsa_identity_signs_without_agent_under_an_explicit_lease() {
+    let fixture = Fixture::new();
+    let key = PrivateKey::random(
+        &mut russh::keys::key::safe_rng(),
+        Algorithm::Rsa { hash: None },
+    )
+    .unwrap();
+    key.write_openssh_file(fixture.key_path(), ssh_key::LineEnding::LF)
+        .unwrap();
+
+    let offered = Arc::new(Mutex::new(Vec::new()));
+    let server_config = russh::server::Config {
+        keys: vec![ed25519_key()],
+        ..Default::default()
+    };
+    let (client_stream, server_stream) = tokio::io::duplex(65536);
+    let server_offered = offered.clone();
+    let server = tokio::spawn(async move {
+        russh::server::run_stream(
+            Arc::new(server_config),
+            server_stream,
+            TestServer {
+                offered: server_offered,
+                accept: true,
+            },
+        )
+        .await
+        .unwrap()
+        .await
+        .unwrap();
+    });
+    let mut handle = russh::client::connect_stream(
+        Arc::new(russh::client::Config::default()),
+        client_stream,
+        TestClient,
+    )
+    .await
+    .unwrap();
+    let mut config = SshConfig::default().resolve("test");
+    config.identity_agent = Some(IdentityAgentValue::Disabled);
+    config.identity_files = vec![fixture.key_path()];
+    let host = ResolvedHost { config, auth: None };
+    assert!(matches!(
+        authenticate(&mut handle, &host, true).await,
+        Err(SshError::SystemAgentAuthRequired { .. })
+    ));
+    assert!(offered.lock().unwrap().is_empty());
+    authenticate(&mut handle, &host, false).await.unwrap();
+    let attempts = offered.lock().unwrap();
+    assert_eq!(attempts.len(), 1);
+    assert_eq!(attempts[0].key_data(), key.public_key().key_data());
+    server.abort();
+}
+
 fn put_string(buffer: &mut Vec<u8>, value: &[u8]) {
     buffer.extend_from_slice(&(value.len() as u32).to_be_bytes());
     buffer.extend_from_slice(value);

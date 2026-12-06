@@ -415,10 +415,9 @@ identity from the daemon's ssh-agent and delegate signing, without changing
 their lease classification. The desktop offers explicit save-time ssh-add;
 inline keys use stdin, not plaintext files. Missing identities, agent
 failures, and server rejection have distinct errors. Encrypted formats without
-OpenSSH public metadata fail explicitly. Local RSA signing stays rejected
-because the available implementation has a timing side channel. Config-backed
-hosts retain their existing agent-first order without a second agent attempt
-for individual IdentityFile paths. Routing is exactly direct, through
+OpenSSH public metadata fail explicitly. Config-backed hosts try the agent
+first, then unencrypted IdentityFile keys (including RSA), without a second
+agent attempt for individual files. Routing is exactly direct, through
 another managed profile, or an advanced OpenSSH ProxyJump expression.
 Version-1 entries are accepted:
 missing `jump` becomes direct and a legacy string becomes advanced ProxyJump;
