@@ -158,6 +158,9 @@ clients, a portable app, and the installed desktop share one daemon without
 trusting `PATH` lookup. A daemon already running from another copy is never
 replaced: the client refuses it and names both executables.
 
+Clients start the daemon through a double fork with its own session, so init or
+a subreaper adopts it even while the desktop app that started it keeps running.
+
 ## 2. Local transport boundary
 
 `src/transport/` defines the `Channel` abstraction. macOS and Linux use Unix
@@ -207,6 +210,12 @@ retained so PID reuse within one second does not identify the same process.
 Later callers inherit authorization when that exact anchor appears in their
 ancestry. `SLOOSH_LEASE` is a bearer-token escape hatch for detached process
 trees.
+
+Approval uses the same walk with three outcomes. An approver below the anchor is
+rejected. An approver whose ancestry reaches the root without meeting the anchor
+is independent. Any other walk, cut short by a failed lookup or a reused PID, is
+unproven, and the request stays pending. The approver is the `sloosh approve`
+process, or the daemon itself for native approval.
 
 An active lease grants a set of host aliases. API entry points prune expired
 state before use; background reapers clean otherwise-idle state and clear the
@@ -452,7 +461,7 @@ src/
   main.rs            process entry
   cli/
     args.rs          clap surface
-    client.rs        daemon connect/spawn, peer and protocol checks
+    client.rs        daemon connect/detached spawn, peer and protocol checks
     mod.rs           command dispatch and restartable setup orchestration
     daemon_cmd.rs    daemon lifecycle and status display
     approval.rs      TTY policy, vault setup, approval preview, key probes

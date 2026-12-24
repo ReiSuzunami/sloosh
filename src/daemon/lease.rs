@@ -24,7 +24,7 @@
 use crate::daemon::audit;
 use crate::daemon::ssh;
 use crate::daemon::vault::{self, VaultError};
-use crate::procs::{self, AncestorInfo};
+use crate::procs::{self, AncestorInfo, Ancestry};
 use crate::proto::{LeaseActivatedInfo, LeaseRequestSummary, LeaseSummary};
 #[cfg(not(test))]
 use crate::vault_settings::{VaultSettingsStore, VaultTimeout};
@@ -102,10 +102,17 @@ pub enum LeaseError {
     #[error(
         "approval must come from a separate terminal, not from the requesting agent's own \
          process tree — the process this request is anchored to (pid {anchor_pid}) is an \
-         ancestor of the process running `approve`. Ask your user to run `sloosh approve \
+         ancestor of the process approving it. Ask your user to run `sloosh approve \
          {id}` themselves, in their own terminal"
     )]
     SelfApproval { id: String, anchor_pid: u32 },
+
+    #[error(
+        "could not confirm that this approval comes from outside the requesting process tree, \
+         because part of the approving process's ancestry could not be read. The request is \
+         still pending; run `sloosh approve {id}` from a terminal opened by your user"
+    )]
+    UnprovenApprover { id: String },
 
     #[error(
         "wrong master password — the request is still pending; run `sloosh approve <ID>` \
@@ -356,6 +363,22 @@ fn chain_contains_anchor(anchor: &Anchor, chain: &[AncestorInfo]) -> bool {
     chain.iter().any(|a| anchor.matches(a))
 }
 
+/// Approval must come from outside the requesting process tree. Seeing the
+/// anchor above the approver disproves that, and only a walk that reached the
+/// root proves it; anything else leaves the request pending.
+fn ensure_independent(id: &str, anchor: &Anchor, approver: &Ancestry) -> Result<(), LeaseError> {
+    if chain_contains_anchor(anchor, &approver.chain) {
+        return Err(LeaseError::SelfApproval {
+            id: id.to_string(),
+            anchor_pid: anchor.pid,
+        });
+    }
+    if !approver.complete {
+        return Err(LeaseError::UnprovenApprover { id: id.to_string() });
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------
 // ID / token generation
 // ---------------------------------------------------------------------
@@ -515,19 +538,19 @@ pub async fn approve_lease(
     approved_hosts: &[String],
 ) -> Result<LeaseActivatedInfo, LeaseError> {
     approve_lease_for_chain_checked(
-        &procs::ancestry_chain::<procs::ProcessTree>(approver_pid),
+        &procs::ancestry::<procs::ProcessTree>(approver_pid),
         id,
         master_password,
         Some(approved_hosts),
-        true,
         true,
     )
     .await
 }
 
 /// Core of [`approve_lease`], taking the approver's already-walked ancestry
-/// chain. Public so integration tests (which need a lease active inside the
-/// same process that requested it) can supply a synthetic approver chain;
+/// chain, taken to be whole. Public so integration tests (which need a lease
+/// active inside the same process that requested it) can supply a synthetic
+/// approver chain;
 /// production code always goes through [`approve_lease`].
 ///
 /// A wrong master password does NOT consume the pending request (a typo
@@ -538,7 +561,33 @@ pub async fn approve_lease_for_chain(
     id: &str,
     master_password: &[u8],
 ) -> Result<LeaseActivatedInfo, LeaseError> {
-    approve_lease_for_chain_checked(approver_chain, id, master_password, None, true, true).await
+    let approver = Ancestry {
+        chain: approver_chain.to_vec(),
+        complete: true,
+    };
+    approve_lease_for_chain_checked(&approver, id, master_password, None, true).await
+}
+
+/// The native helper is this daemon's child, so its independence from the
+/// requester is the daemon's own.
+fn native_approver() -> Ancestry {
+    procs::ancestry::<procs::ProcessTree>(std::process::id())
+}
+
+/// Check, before the native helper starts, that it would count as approval
+/// from outside the requesting process tree. Activation checks again.
+pub async fn ensure_native_approver_independent(id: &str) -> Result<(), LeaseError> {
+    ensure_pending_independent(id, &native_approver()).await
+}
+
+async fn ensure_pending_independent(id: &str, approver: &Ancestry) -> Result<(), LeaseError> {
+    let mut st = state().lock().await;
+    prune_expired(&mut st).await;
+    let pending = st
+        .pending
+        .get(id)
+        .ok_or_else(|| LeaseError::NoSuchRequest(id.to_string()))?;
+    ensure_independent(id, &pending.anchor, approver)
 }
 
 /// Unlock and resolve exact host scope before native UI asks for final
@@ -587,15 +636,21 @@ pub async fn preview_native_approval(
 }
 
 /// Activate after bundled native UI confirms daemon-resolved host scope.
-/// Helper is daemon-spawned, so CLI process-ancestry self-approval check does
-/// not apply; exact scope comparison and every other lease invariant remain.
+/// The self-approval check applies to the daemon itself, because the helper
+/// is its child; every other lease invariant is the same as for the CLI.
 pub async fn approve_lease_native(
     id: &str,
     master_password: &[u8],
     approved_hosts: &[String],
 ) -> Result<LeaseActivatedInfo, LeaseError> {
-    approve_lease_for_chain_checked(&[], id, master_password, Some(approved_hosts), false, false)
-        .await
+    approve_lease_for_chain_checked(
+        &native_approver(),
+        id,
+        master_password,
+        Some(approved_hosts),
+        false,
+    )
+    .await
 }
 
 /// Activate a pending request without human approval only when every host in
@@ -694,11 +749,10 @@ pub async fn discard_native_preview() {
 /// approval owns its one outer preview cleanup boundary, while terminal
 /// approval asks this function to clean its daemon-side cache on failure.
 async fn approve_lease_for_chain_checked(
-    approver_chain: &[AncestorInfo],
+    approver: &Ancestry,
     id: &str,
     master_password: &[u8],
     approved_hosts: Option<&[String]>,
-    enforce_self_approval: bool,
     cleanup_failed_preview: bool,
 ) -> Result<LeaseActivatedInfo, LeaseError> {
     let mut st = state().lock().await;
@@ -712,12 +766,7 @@ async fn approve_lease_for_chain_checked(
     // `approve` is a descendant of (or is) the very process this request is
     // anchored to, the "out-of-band human" property is violated — a
     // prompt-injected agent driving `approve` itself would land here.
-    if enforce_self_approval && chain_contains_anchor(&pending.anchor, approver_chain) {
-        return Err(LeaseError::SelfApproval {
-            id: id.to_string(),
-            anchor_pid: pending.anchor.pid,
-        });
-    }
+    ensure_independent(id, &pending.anchor, approver)?;
 
     if !vault::exists() {
         return Err(LeaseError::VaultRequired);
@@ -1198,6 +1247,13 @@ mod tests {
             ancestor(9001, 9000, Some("sloosh")),
             ancestor(9000, 8999, Some("zsh")),
         ]
+    }
+
+    fn independent_approver() -> Ancestry {
+        Ancestry {
+            chain: approver_chain(),
+            complete: true,
+        }
     }
 
     /// `approve_lease` never creates the vault (that's the point of the
@@ -1777,11 +1833,10 @@ mod tests {
         // leave the request pending rather than silently widening approval.
         let stale_approval = vec!["web".to_string()];
         let err = approve_lease_for_chain_checked(
-            &approver_chain(),
+            &independent_approver(),
             &info.id,
             b"pw",
             Some(&stale_approval),
-            true,
             true,
         )
         .await
@@ -1815,11 +1870,10 @@ mod tests {
         .unwrap();
 
         let err = approve_lease_for_chain_checked(
-            &approver_chain(),
+            &independent_approver(),
             &info.id,
             b"pw",
             Some(&preview),
-            true,
             true,
         )
         .await
@@ -1844,11 +1898,10 @@ mod tests {
                 .any(|h| h == "sloosh-test-bastion-after")
         );
         let activated = approve_lease_for_chain_checked(
-            &approver_chain(),
+            &independent_approver(),
             &info.id,
             b"pw",
             Some(&exact_approval),
-            true,
             true,
         )
         .await
@@ -1879,11 +1932,10 @@ mod tests {
         create_test_vault_with_jump_cycle(b"pw");
 
         let error = approve_lease_for_chain_checked(
-            &approver_chain(),
+            &independent_approver(),
             &info.id,
             b"pw",
             Some(&["web".to_string()]),
-            true,
             true,
         )
         .await
@@ -1922,11 +1974,10 @@ mod tests {
         create_test_vault_with_deep_jump_chain(b"pw");
 
         let error = approve_lease_for_chain_checked(
-            &approver_chain(),
+            &independent_approver(),
             &info.id,
             b"pw",
             Some(&["web".to_string()]),
-            true,
             true,
         )
         .await
@@ -1965,11 +2016,10 @@ mod tests {
         create_test_vault_with_jump_cycle(b"pw");
 
         let error = approve_lease_for_chain_checked(
-            &[],
+            &independent_approver(),
             &info.id,
             b"pw",
             Some(&["web".to_string()]),
-            false,
             false,
         )
         .await
@@ -2014,6 +2064,34 @@ mod tests {
             .unwrap_err();
         assert!(matches!(err, LeaseError::SelfApproval { .. }), "{err}");
         assert!(err.to_string().contains("separate terminal"), "{err}");
+
+        // The same rule covers the native helper through the daemon's own
+        // ancestry, before the helper starts and again at activation.
+        for (chain, complete, related) in [
+            (self_chain.clone(), true, true),
+            (self_chain, false, true),
+            (approver_chain(), false, false),
+            (Vec::new(), false, false),
+        ] {
+            let approver = Ancestry { chain, complete };
+            for err in [
+                ensure_pending_independent(&info.id, &approver)
+                    .await
+                    .unwrap_err(),
+                approve_lease_for_chain_checked(&approver, &info.id, b"pw", None, true)
+                    .await
+                    .unwrap_err(),
+            ] {
+                match err {
+                    LeaseError::SelfApproval { .. } => assert!(related),
+                    LeaseError::UnprovenApprover { .. } => assert!(!related),
+                    other => panic!("{other}"),
+                }
+            }
+        }
+        ensure_pending_independent(&info.id, &independent_approver())
+            .await
+            .unwrap();
 
         // The request is NOT consumed: a genuinely separate terminal can
         // still approve it.

@@ -206,7 +206,7 @@ pub(super) async fn verify_wire_protocol(
     Ok(chan)
 }
 
-/// Fork/exec `slooshd`, detached from this process's session, with
+/// Start `slooshd` outside this process's session and process tree, with
 /// stdio wired to `~/.sloosh/daemon.log`.
 pub fn spawn_daemon_detached(socket_path: &Path) -> anyhow::Result<()> {
     let exe = daemon_executable()?;
@@ -232,19 +232,36 @@ fn spawn_daemon_detached_with_executable(
     cmd.stdout(stdout);
     cmd.stderr(log_file);
 
-    // Safety: the closure only calls the async-signal-safe libc function
-    // `setsid` before exec, as required by `pre_exec`'s contract.
+    // Fork twice. A client that keeps running, such as the desktop app, would
+    // otherwise stay the daemon's parent, and the approval helper the daemon
+    // starts would descend from the very process asking for approval.
+    //
+    // SAFETY: the closure runs in the single-threaded forked child and only
+    // calls `setsid`, `fork`, and `_exit`. It neither allocates nor takes
+    // locks. The intermediate process leaves through `_exit`, so it runs no
+    // Rust or libc cleanup that belongs to the parent.
     unsafe {
         cmd.pre_exec(|| {
             if libc::setsid() == -1 {
                 return Err(std::io::Error::last_os_error());
             }
-            Ok(())
+            match libc::fork() {
+                -1 => Err(std::io::Error::last_os_error()),
+                0 => Ok(()),
+                _ => libc::_exit(0),
+            }
         });
     }
 
-    cmd.spawn()
+    // `spawn` still reports a failed exec: the daemon process inherits the
+    // error pipe.
+    let mut intermediate = cmd
+        .spawn()
         .with_context(|| format!("failed to spawn `{}`", executable.display()))?;
+    // Once the intermediate process is gone, init or a subreaper has adopted
+    // the daemon. This fails only when the client ignores SIGCHLD and the
+    // kernel has already reaped it.
+    let _ = intermediate.wait();
     Ok(())
 }
 

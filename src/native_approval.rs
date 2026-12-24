@@ -291,6 +291,7 @@ pub async fn try_approve(
     info: &LeaseRequestSummary,
     trust_new_host: bool,
 ) -> Result<NativeApprovalOutcome, NativeApprovalError> {
+    lease::ensure_native_approver_independent(&info.id).await?;
     let mut helper = HelperProcess::spawn().await?;
     let master_password = match helper
         .exchange(&HelperRequest::Begin {

@@ -590,7 +590,7 @@ credential-cache expiry, SSH authentication, and resource bounds are not bypasse
 | `Shutdown` / `daemon stop` | no handshake or lease | operational control; same-UID DoS surface |
 | `RequestLease` | peer PID, no active lease | creates pending request and anchor; exact system-agent-only scope activates automatically, otherwise DMG macOS may complete it through one direct Touch ID, PIN, or Master Password button and return existing `Ok` |
 | `DescribeLeaseRequest` | no active lease | exposes pending request details |
-| `ApproveLease` | master password, separate ancestry, exact host list | CLI requires TTY; daemon cannot prove TTY from raw protocol |
+| `ApproveLease` | master password, ancestry proven separate, exact host list | CLI requires TTY; daemon cannot prove TTY from raw protocol |
 | `VaultExists` | no lease | metadata only |
 | `InitVault` | no existing vault plus new master password | CLI requires TTY |
 | `AddCred` | master password | may create first vault; carries explicit agent/password/key-file auth; CLI requires TTY |
@@ -614,8 +614,14 @@ on wire. Security property comes from trusted helper checking its parent
 executable, completing LocalAuthentication, matching enrolled biometric domain
 state or returning native secure input for daemon-side PIN or vault
 verification, and returning final approval only after exact scope confirmation.
-Helper is daemon-spawned outside requester process tree; pre-approval vault
-material goes only to trusted daemon and is cleared on failure. No
+Helper is the daemon's child, and clients start the daemon through a double
+fork, so it does not stay a child of the client that started it. Before
+starting the helper and again before activation, the daemon walks its own
+ancestry. It refuses native approval when the requesting process is an
+ancestor, or when the walk cannot reach the root of the process tree; the
+request then stays pending. The same rule applies to the process that runs
+`sloosh approve`. Pre-approval vault material goes only to trusted daemon and
+is cleared on failure. No
 Developer ID certificate or notarization is assumed. Release CI's fixed
 self-signed identity keeps the Keychain designated requirement stable across
 updates without adding a system trust anchor; local ad-hoc signing and

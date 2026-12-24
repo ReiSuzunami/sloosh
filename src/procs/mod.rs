@@ -88,6 +88,16 @@ pub struct AncestorInfo {
     pub argv0_basename: Option<String>,
 }
 
+/// A walked ancestry chain, and whether it is known to be whole.
+#[derive(Debug, Clone)]
+pub struct Ancestry {
+    pub chain: Vec<AncestorInfo>,
+    /// The walk reached the root of the process tree. When false, a lookup
+    /// failed or a PID was reused on the way up, so a process missing from
+    /// `chain` may still be an ancestor.
+    pub complete: bool,
+}
+
 /// Does `s` look like a bare version string (e.g. `"2.1.204"`, `"10"`)
 /// rather than a real program name? Pure and platform-independent so it's
 /// directly unit-testable: every character is an ASCII digit or `.`, and
@@ -137,10 +147,19 @@ pub fn pick_display_name(
 /// platforms (and is unit-testable with a fake `ProcessInfo` — see the
 /// `tests` module below) even though the underlying lookups are not.
 pub fn ancestry_chain<P: ProcessInfo>(pid: u32) -> Vec<AncestorInfo> {
+    ancestry::<P>(pid).chain
+}
+
+/// [`ancestry_chain`], also reporting whether the walk reached the root. Use
+/// this where a missing ancestor would grant something.
+pub fn ancestry<P: ProcessInfo>(pid: u32) -> Ancestry {
     let mut chain = Vec::new();
 
     let Some(mut current_start) = P::start_time(pid) else {
-        return chain;
+        return Ancestry {
+            chain,
+            complete: false,
+        };
     };
     let mut current_pid = pid;
     chain.push(AncestorInfo {
@@ -151,7 +170,11 @@ pub fn ancestry_chain<P: ProcessInfo>(pid: u32) -> Vec<AncestorInfo> {
         argv0_basename: P::argv0_basename(current_pid),
     });
 
+    // PID 1 cannot be recycled, so reaching it proves the walk is whole even
+    // if a clock step makes its start time look later than its child's.
+    let mut complete = current_pid == 1;
     while let Some(parent_pid) = P::parent_pid(current_pid) {
+        complete |= parent_pid <= 1;
         if parent_pid == 0 || parent_pid == current_pid {
             break;
         }
@@ -174,7 +197,7 @@ pub fn ancestry_chain<P: ProcessInfo>(pid: u32) -> Vec<AncestorInfo> {
         current_start = parent_start;
     }
 
-    chain
+    Ancestry { chain, complete }
 }
 
 #[cfg(test)]
@@ -281,6 +304,31 @@ mod tests {
         // pid 21 deliberately not registered.
         let chain = ancestry_chain::<FakeProcessInfo>(20);
         assert_eq!(chain.len(), 1);
+    }
+
+    #[test]
+    fn only_a_walk_that_reaches_the_root_is_complete() {
+        set_proc(1, Some(0), 1, "init");
+        set_proc(40, Some(1), 100, "agent");
+        set_proc(41, Some(40), 110, "sloosh");
+        assert!(ancestry::<FakeProcessInfo>(41).complete);
+        // A container entry point's parent lies outside its PID namespace.
+        set_proc(42, Some(0), 100, "sh");
+        assert!(ancestry::<FakeProcessInfo>(42).complete);
+        // PID 1 stays the root after the clock was set back.
+        set_proc(1, Some(0), 500, "init");
+        assert!(ancestry::<FakeProcessInfo>(41).complete);
+
+        // Unreadable parent, unreadable link, reused PID, self loop, and an
+        // unreadable start each leave a possible ancestor unseen.
+        set_proc(50, Some(51), 100, "sloosh");
+        set_proc(52, None, 100, "sloosh");
+        set_proc(53, Some(54), 100, "sloosh");
+        set_proc(54, Some(1), 900, "reused");
+        set_proc(55, Some(55), 100, "loop");
+        for pid in [50, 52, 53, 55, 999_998] {
+            assert!(!ancestry::<FakeProcessInfo>(pid).complete, "{pid}");
+        }
     }
 
     #[test]

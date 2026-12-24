@@ -400,9 +400,9 @@ become protocol fields. GUI vault initialization uses the existing `InitVault`
 as vault authority.
 
 No request or response field changed, so this behavior remains protocol 3.
-The daemon also rejects human approval from a process ancestry containing the pending
-request's anchor. Wrong-password attempts are limited, and pending requests
-expire independently.
+The daemon also rejects human approval, terminal or native, from a process ancestry
+containing the pending request's anchor or one it cannot follow to the root.
+Wrong-password attempts are limited, and pending requests expire independently.
 
 ## 9. Host-key confirmation
 
