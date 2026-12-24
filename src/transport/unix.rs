@@ -180,7 +180,7 @@ impl UnixChannel {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 format!(
-                    "socket peer executable {} does not match {}",
+                    "the running daemon is {}, but this copy of sloosh uses {}",
                     peer_exe.display(),
                     expected_exe.display()
                 ),

@@ -4,6 +4,7 @@ use std::path::Path;
 
 use super::args::{DaemonAction, StatusArgs};
 use super::{client, display_host_list};
+use crate::daemon_discovery::daemon_executable;
 use crate::proto::{self, Request, Response, StatusReply};
 use crate::transport::Channel;
 use crate::transport::unix::{self, UnixChannel};
@@ -32,7 +33,7 @@ pub(super) async fn cmd_daemon(action: DaemonAction) -> anyhow::Result<()> {
 }
 
 async fn cmd_daemon_start(socket_path: &Path) -> anyhow::Result<()> {
-    let daemon_executable = client::daemon_executable()?;
+    let daemon_executable = daemon_executable()?;
     match UnixChannel::connect_verified(socket_path, &daemon_executable).await {
         Ok(channel) => {
             client::verify_wire_protocol(channel, socket_path).await?;
@@ -90,7 +91,7 @@ async fn cmd_daemon_status(socket_path: &Path) -> anyhow::Result<()> {
         }
         Err(error) => return Err(daemon_connect_error(socket_path, error)),
     };
-    let daemon_executable = client::daemon_executable().with_context(|| {
+    let daemon_executable = daemon_executable().with_context(|| {
         format!(
             "a daemon is listening at {}, but sloosh cannot locate a trusted daemon executable \
              to verify it. Stop the listener when ready with `sloosh daemon stop`, then retry",

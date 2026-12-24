@@ -153,14 +153,17 @@ Every verified client connection checks both:
 - socket peer executable canonical path equals the explicitly selected
   `slooshd` executable canonical path.
 
-CLI and desktop refuse either mismatch. Release command-line builds select
-their sibling `slooshd`, except that macOS prefers the private helper in the
-standard Applications install when present; source/debug builds keep selecting
-their build-tree sibling. The desktop selects only its own bundled helper.
-Selection never searches `PATH`. Before using an app helper, clients reject a
-symlink at any component from the app bundle through `slooshd`, an unexpected
-owner other than root or the effective UID, and group- or other-writable
-components. The client then negotiates exact protocol version; daemon keeps a
+CLI and desktop refuse either mismatch and select by one rule. In release
+builds, an installed app's daemon always wins:
+`/Applications/Sloosh.app/Contents/Helpers/slooshd` on macOS and
+`/usr/lib/io.github.reisuzunami.sloosh/slooshd` on Linux. Without one, each
+copy uses the `slooshd` it shipped with. Debug builds keep selecting their
+build-tree daemon. Selection never searches `PATH`. Before using an app
+daemon, clients reject a symlink at any component from the app bundle, or from
+the private Linux package directory, through `slooshd`, an unexpected owner
+other than root or the effective UID, and group- or other-writable components.
+A rejected installed daemon is an error, not a reason to use another copy. The
+client then negotiates exact protocol version; daemon keeps a
 per-connection gate and rejects ordinary requests before side effects until
 negotiation succeeds.
 [`protocol.md`](docs/internals/protocol.md#1-version-rule) owns exact sequencing

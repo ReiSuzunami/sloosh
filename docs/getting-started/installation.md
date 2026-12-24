@@ -63,7 +63,9 @@ whether to move the downloaded DMG to Trash.
 The app bundle contains a Tauri desktop executable at `Contents/MacOS/Sloosh`
 and a private daemon at `Contents/Helpers/slooshd`. It deliberately contains no
 public `sloosh` executable. The desktop connects directly to this daemon over
-the local protocol rather than shelling out to a CLI.
+the local protocol rather than shelling out to a CLI. While an app is installed
+in Applications, every other release copy of sloosh, including an app opened
+from another folder, uses the installed app's daemon.
 
 macOS archive alternative:
 

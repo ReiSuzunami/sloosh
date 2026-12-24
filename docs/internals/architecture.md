@@ -145,15 +145,18 @@ Ownership is deliberate:
   `Helpers/slooshd`; it contains no public `sloosh` CLI and creates no CLI link.
 
 The command-line distribution always keeps `sloosh` and `slooshd` in the same
-directory. On Linux and CLI-only macOS installations, the client selects that
-sibling daemon. A macOS release CLI instead selects
-`/Applications/Sloosh.app/Contents/Helpers/slooshd` when present; source/debug
-builds keep using their build-tree sibling. The GUI always selects the helper
-inside its own bundle. Before selecting an app helper, both clients validate
-the bundle-to-helper path components, ownership, write permissions, file type,
+directory. `src/daemon_discovery.rs` selects the daemon for the CLI and the
+desktop. A release build of either uses the installed app's daemon when present:
+`/Applications/Sloosh.app/Contents/Helpers/slooshd` on macOS, or
+`/usr/lib/io.github.reisuzunami.sloosh/slooshd` on Linux, a path reserved for
+the Linux desktop packages. Otherwise a client uses the daemon it shipped with:
+the bundled helper for a macOS app, the sibling for everything else. Debug
+builds keep using their build-tree daemon. Before selecting an app daemon,
+clients validate its path components, ownership, write permissions, file type,
 and executable mode. This deterministic rule lets Homebrew/Cargo/archive
-clients and the installed desktop share one daemon without trusting `PATH`
-lookup.
+clients, a portable app, and the installed desktop share one daemon without
+trusting `PATH` lookup. A daemon already running from another copy is never
+replaced: the client refuses it and names both executables.
 
 ## 2. Local transport boundary
 
@@ -459,6 +462,7 @@ src/
     forward.rs       forwarding command client and rendering
     log.rs           bounded audit-log query and rendering
     skill.rs         embedded Agent Skill, target detection, safe install/status
+  daemon_discovery.rs  daemon executable selection for every client
   proto.rs           protocol request/response types and NDJSON limit
   vault_settings.rs  shared owner-only idle-timeout preference
   procs/

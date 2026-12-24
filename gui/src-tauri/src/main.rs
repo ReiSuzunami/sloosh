@@ -16,7 +16,7 @@ use sloosh::native_approval;
 use sloosh::proto::{Request, Response, SecretString};
 use sloosh::transport::unix;
 use sloosh::vault_settings::{VaultSettingsStore, VaultTimeout};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use host_commands::{add_host, list_hosts, remove_host, update_host};
@@ -458,13 +458,6 @@ async fn get_app_snapshot(controller: tauri::State<'_, Controller>) -> Result<Ap
     Ok(controller.snapshot().await)
 }
 
-#[cfg_attr(debug_assertions, allow(dead_code))]
-fn bundled_daemon_path(current_executable: &Path) -> Option<PathBuf> {
-    let macos = current_executable.parent()?;
-    let contents = macos.parent()?;
-    Some(contents.join("Helpers").join("slooshd"))
-}
-
 fn daemon_executable() -> Result<PathBuf, String> {
     #[cfg(debug_assertions)]
     if let Some(path) = std::env::var_os("SLOOSH_GUI_DAEMON") {
@@ -473,18 +466,14 @@ fn daemon_executable() -> Result<PathBuf, String> {
 
     #[cfg(debug_assertions)]
     {
-        Ok(Path::new(env!("CARGO_MANIFEST_DIR"))
+        Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
             .join("target/debug/slooshd"))
     }
 
     #[cfg(not(debug_assertions))]
     {
-        let current = std::env::current_exe().map_err(|error| error.to_string())?;
-        let daemon = bundled_daemon_path(&current)
-            .ok_or_else(|| "could not locate bundled sloosh daemon".to_string())?;
-        sloosh::client::validate_bundled_daemon_executable(&daemon)
-            .map_err(|error| error.to_string())
+        sloosh::daemon_discovery::daemon_executable().map_err(|error| format!("{error:#}"))
     }
 }
 
@@ -497,7 +486,7 @@ fn configured_vault_timeout() -> VaultTimeout {
 fn main() {
     let vault_timeout = configured_vault_timeout();
     let controller = Controller {
-        daemon_executable: daemon_executable().expect("resolve bundled sloosh daemon"),
+        daemon_executable: daemon_executable().expect("resolve sloosh daemon"),
         desktop_unlock: Arc::new(Mutex::new(DesktopUnlockSession::new(
             vault_timeout.duration(),
             DEFAULT_ABSOLUTE_TIMEOUT,
@@ -535,20 +524,4 @@ fn main() {
     // Keep the macOS Dock icon bundle-owned. A process-level AppKit override
     // bypasses the adaptive asset catalog's platform sizing and effects.
     app.run(|_, _| {});
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bundled_daemon_is_a_stable_helper_path() {
-        let app = Path::new("/Applications/Sloosh.app/Contents/MacOS/Sloosh");
-        assert_eq!(
-            bundled_daemon_path(app),
-            Some(PathBuf::from(
-                "/Applications/Sloosh.app/Contents/Helpers/slooshd"
-            ))
-        );
-    }
 }

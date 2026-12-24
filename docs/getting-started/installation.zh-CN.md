@@ -54,7 +54,8 @@ sloosh daemon，再把 `Sloosh.app` 复制到“应用程序”；这也包括�
 
 App bundle 中的 Tauri 桌面程序位于 `Contents/MacOS/Sloosh`，私有 daemon 位于
 `Contents/Helpers/slooshd`，并且刻意不包含公共 `sloosh` executable。桌面端通过
-本地协议直接连接 daemon，不会通过 shell 调用 CLI。
+本地协议直接连接 daemon，不会通过 shell 调用 CLI。只要“应用程序”中安装了 App，
+其它所有 release 版 sloosh（包括从别的文件夹打开的 App）都会使用该 App 的 daemon。
 
 macOS 压缩包备选方式：
 

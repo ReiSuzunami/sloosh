@@ -29,8 +29,8 @@ bypass 自动解锁失败时返回具体的 Keychain 错误。
 
 
 仅在接受同一系统用户的客户端全访问、首次连接可能信任攻击者的风险时开启。
-使用 CLI 实际选择的 `slooshd`：命令行安装通常选同目录 helper，macOS 已安装 App
-时可能优先选 App 内 helper。先停现有 daemon（会终止会话与转发），另开终端启动：
+使用 CLI 实际选择的 `slooshd`：已安装 App 时始终选 App 私有 daemon，否则选与
+`sloosh` 同目录的 `slooshd`。先停现有 daemon（会终止会话与转发），另开终端启动：
 
 ```sh
 sloosh daemon stop

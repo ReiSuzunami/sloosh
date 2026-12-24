@@ -37,8 +37,8 @@ bypass cache; stop the daemon if immediate shutdown is required.
 
 Opt in only when you accept all-access authority for same-user clients and the
 risk of trusting a first-connection attacker. Use the exact `slooshd` selected
-by your CLI (its sibling for command-line installs; on macOS the installed app's
-private helper may take precedence). Stop an existing daemon first; stopping
+by your CLI (an installed app's private daemon if there is one, otherwise the
+sibling of `sloosh`). Stop an existing daemon first; stopping
 terminates sessions and forwards. Then start that helper in a separate terminal:
 
 ```sh
