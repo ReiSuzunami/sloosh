@@ -16,3 +16,18 @@ pub mod proto;
 pub mod system_hosts;
 pub mod transport;
 pub mod vault_settings;
+
+/// Stop core dumps, which would write decrypted vault data to disk. The
+/// daemon and the desktop app call this first. Unlike making them
+/// non-dumpable, it leaves the executable path readable, which peer checks and
+/// ancestry walks need.
+pub fn disable_core_dumps() {
+    let limit = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: `limit` is a valid rlimit for the duration of the call.
+    if unsafe { libc::setrlimit(libc::RLIMIT_CORE, &limit) } != 0 {
+        tracing::warn!("could not disable core dumps");
+    }
+}

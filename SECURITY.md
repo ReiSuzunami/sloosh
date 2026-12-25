@@ -269,6 +269,24 @@ without writing. Only a simple entry in `~/.sloosh/known_hosts` is replaceable;
 `~/.ssh/known_hosts` is never modified. Native success returns no bearer lease
 token to requester.
 
+The Linux helper, which no package ships yet, differs in four ways:
+
+- The vault master password is stored in Secret Service, such as GNOME Keyring,
+  once PIN is enabled. Any process of the same user can read it there while the
+  keyring is unlocked; macOS Keychain limits access to the helper. The PIN
+  attempt limit slows guessing through Sloosh and does not protect the store.
+- The daemon and app read the store without prompting. When it is missing or
+  locked, approval asks for the Master Password, and Dangerous Bypass Mode fails
+  before network access.
+- The helper accepts only `Sloosh` or `slooshd` in its own directory as its
+  parent, serves one request, and exits when that parent dies or closes its
+  pipe. It makes itself non-dumpable before reading the request, so other
+  processes of the user cannot read its memory.
+- The daemon and app stay readable, because peer checks and ancestry walks need
+  their executable paths. They disable core dumps. Reading their memory from
+  another process of the same user is blocked only by the system's
+  `kernel.yama.ptrace_scope` setting at 1 or higher.
+
 The PIN verifier is Argon2id with a random salt and versioned parameters in
 `~/.sloosh/approval-pin.json`. The file is bounded, owner-only, symlink-refused,
 and atomically replaced at mode `0600`. Failed PIN attempts persist across

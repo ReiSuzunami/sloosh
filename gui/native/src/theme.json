@@ -1,0 +1,20 @@
+{
+  "cssVars": {
+    "theme": { "radius": "7px" },
+    "light": {
+      "background": "#f7f5f0",
+      "foreground": "#2c2a26",
+      "card": "#f1efe9",
+      "muted": "#eae7df",
+      "muted-foreground": "#66635b",
+      "border": "#dcd8ce",
+      "primary": "#2c2a26",
+      "primary-foreground": "#f7f5f0",
+      "destructive": "#b5352a",
+      "success": "#30773a"
+    },
+    "dark": {
+      "success": "#6cc27a"
+    }
+  }
+}

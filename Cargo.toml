@@ -58,3 +58,6 @@ tokio = { version = "1.53.3", features = ["rt-multi-thread", "macros", "net", "i
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 zeroize = { version = "1.9.0", features = ["derive"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+secret-service = { version = "6.0.0", default-features = false, features = ["rt-tokio", "crypto-rust"] }

@@ -39,13 +39,26 @@ for target in aarch64-apple-darwin x86_64-unknown-linux-musl; do
   cargo deny --all-features --target "$target" \
     check advisories bans licenses sources
 done
+# The Native Shell app needs Rust 1.97 and, on Linux, the GTK 4 headers:
+cargo +1.97.0 fmt --manifest-path gui/native/Cargo.toml -- --check
+cargo +1.97.0 clippy --manifest-path gui/native/Cargo.toml --all-targets \
+  --locked -- -D warnings
+cargo +1.97.0 test --manifest-path gui/native/Cargo.toml --locked
+for target in aarch64-apple-darwin x86_64-unknown-linux-gnu \
+  aarch64-unknown-linux-gnu; do
+  cargo deny --config deny.toml --manifest-path gui/native/Cargo.toml \
+    --target "$target" check advisories bans licenses sources
+done
 cargo deny --manifest-path gui/src-tauri/Cargo.toml --all-features \
   --target aarch64-apple-darwin check advisories bans licenses sources
 git diff --check
 ```
 
 Root CLI/daemon code retains MSRV 1.89. The isolated Tauri crate uses current
-stable Rust and its own lockfile. Install
+stable Rust and its own lockfile. So does `gui/native`, the Native Shell app
+that will replace it: it is not packaged or built by hosted CI yet. Copy
+`Sloosh`, `sloosh-approval`, `slooshd`, and `sloosh` into one directory to run
+it, because the helper trusts only an app or daemon beside it. Install
 [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) before running the
 dependency checks. All commands must pass. Hosted CI repeats formatting, lint,
 unit/integration tests on Linux and macOS, MSRV checking, dependency policy,

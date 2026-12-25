@@ -32,26 +32,28 @@ package_records() {
   ' "$lockfile" | LC_ALL=C sort
 }
 
-# The desktop manifest consumes the root crate through a path dependency.
-# Dependabot can update Cargo.lock without refreshing gui/src-tauri/Cargo.lock,
-# leaving a vulnerable SSH runtime version in the desktop build.
-for package in russh russh-sftp; do
-  root_records="$(package_records Cargo.lock "$package")"
-  desktop_records="$(package_records gui/src-tauri/Cargo.lock "$package")"
+# The desktop manifests consume the root crate through a path dependency.
+# Dependabot can update Cargo.lock without refreshing their lockfiles, leaving
+# a vulnerable SSH runtime version in the desktop build.
+for desktop_lock in gui/src-tauri/Cargo.lock gui/native/Cargo.lock; do
+  for package in russh russh-sftp; do
+    root_records="$(package_records Cargo.lock "$package")"
+    desktop_records="$(package_records "$desktop_lock" "$package")"
 
-  if [[ -z "$root_records" || -z "$desktop_records" ]]; then
-    printf 'missing %s package in root or desktop lockfile\n' \
-      "$package" >&2
-    exit 1
-  fi
+    if [[ -z "$root_records" || -z "$desktop_records" ]]; then
+      printf 'missing %s package in Cargo.lock or %s\n' \
+        "$package" "$desktop_lock" >&2
+      exit 1
+    fi
 
-  if [[ "$root_records" != "$desktop_records" ]]; then
-    printf '%s package identity mismatch between lockfiles\n' \
-      "$package" >&2
-    printf 'root: %s\ndesktop: %s\n' \
-      "$root_records" "$desktop_records" >&2
-    exit 1
-  fi
+    if [[ "$root_records" != "$desktop_records" ]]; then
+      printf '%s package identity mismatch between Cargo.lock and %s\n' \
+        "$package" "$desktop_lock" >&2
+      printf 'root: %s\ndesktop: %s\n' \
+        "$root_records" "$desktop_records" >&2
+      exit 1
+    fi
+  done
 done
 
 printf 'security-sensitive SSH lockfile versions match\n'

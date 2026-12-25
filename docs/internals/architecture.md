@@ -110,6 +110,10 @@ Ownership is deliberate:
   Password entry, and native confirmation
   UI; daemon still owns host expansion and lease activation. Helper never
   listens on a socket and requesting process cannot send it approval messages.
+- On Linux the helper is `sloosh-approval`, beside `slooshd` and the app. It
+  only takes input from a person, one request per process. The daemon and the
+  app use Secret Service themselves, never opening its unlock dialog to read,
+  and only when that helper is installed.
 - `sloosh skill install/status` is CLI-only and never starts the daemon or
   accesses the vault. `sloosh init` requires a real TTY, installs/verifies the
   embedded Skill, then enters the existing vault initialization flow. These
@@ -330,6 +334,12 @@ flow or from the unlocked desktop Hosts screen, then retry. Native success uses
 existing `RequestLease -> Ok`; bearer lease token never returns to the
 requesting process. Password approval remains supported on every platform.
 
+On Linux the daemon reads the credential itself, so `begin` runs only when none
+is stored or the keyring is missing or locked. The helper then lists the
+requested hosts and takes the Master Password. If unlocking reveals more jump
+hosts, a second window lists the whole scope and asks again; otherwise the first
+answer approves it. No Linux package ships the helper yet.
+
 Human CLI approval, `sloosh host trust`, and the desktop Hosts trust flow
 inspect host keys in dependency order. Each jump is trusted before targets
 reached through it. A target probe follows the real ProxyJump route:
@@ -495,10 +505,15 @@ src/
   native_approval.rs daemon-side native approval policy and cache cleanup
   native_approval/
     helper.rs        validated helper process and bounded anonymous-pipe IPC
+    protocol.rs      messages shared with the Linux helper
+    credential_store.rs  vault credential in Secret Service (Linux)
   local_approval.rs  PIN verifier, persistence, backoff, and disable policy
 gui/
   src/               Svelte status, setup, and transient host forms
     hostForm.ts      pure host validation and command serialization
   src-tauri/         fixed desktop command allowlist and bundle configuration
     host_commands.rs vault-backed host command boundary
+  native/            Native Shell pilot, own Rust 1.97 workspace and lockfile
+    src/app.rs       app window
+    src/approval.rs  Linux approval helper
 ```

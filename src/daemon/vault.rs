@@ -984,7 +984,10 @@ async fn populate_cache_at(
     owner: CacheOwner,
 ) -> Result<(), VaultError> {
     let _mutation = vault_mutation_lock().lock().await;
-    let (data, kdf, key) = unlock_material_at(path, password)?;
+    let path = path.to_path_buf();
+    let password = Zeroizing::new(password.to_vec());
+    let (data, kdf, key) =
+        tokio::task::spawn_blocking(move || unlock_material_at(&path, &password)).await??;
     let mut guard = cache().lock().await;
     *guard = Some(UnlockedVault {
         data,

@@ -1,0 +1,34 @@
+[package]
+name = "sloosh-native"
+version = "0.3.5"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+publish = false
+default-run = "Sloosh"
+
+# Rust 1.97 and NSH stay out of the root crate's workspace, MSRV, and lockfile.
+[workspace]
+
+[[bin]]
+name = "Sloosh"
+path = "src/main.rs"
+
+[[bin]]
+name = "sloosh-approval"
+path = "src/bin/sloosh-approval.rs"
+
+[dependencies]
+anyhow = "1.0.103"
+nsh-base = { version = "=0.11.0", default-features = false }
+nsh-core = { version = "=0.11.0", default-features = false }
+sloosh = { version = "=0.3.5", path = "../.." }
+tokio = { version = "1.53.3", features = ["rt"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2.186"
+nsh-platform-linux = { version = "=0.11.0", default-features = false }
+serde_json = "1.0.150"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nsh-platform-macos = { version = "=0.11.0", default-features = false }

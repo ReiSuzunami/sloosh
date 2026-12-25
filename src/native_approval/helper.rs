@@ -5,86 +5,15 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use zeroize::Zeroizing;
 
 use super::NativeApprovalError;
-use crate::proto::SecretString;
+use super::protocol::{HelperRequest, HelperResponse, MAX_HELPER_MESSAGE_BYTES};
 
-const MAX_HELPER_MESSAGE_BYTES: usize = 64 * 1024;
 const HELPER_INTERACTION_TIMEOUT: Duration = Duration::from_secs(2 * 60);
 const HELPER_EXIT_TIMEOUT: Duration = Duration::from_secs(5);
-
-#[derive(Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub(super) enum HelperRequest<'a> {
-    Status,
-    UnlockWithTouchId,
-    UnlockFromKeychain,
-    BeginPinUnlock,
-    CompletePinUnlock {
-        verified: bool,
-    },
-    Enroll {
-        master_password: &'a str,
-    },
-    Begin {
-        request_id: &'a str,
-        hosts: &'a [String],
-        anchor_name: Option<&'a str>,
-        anchor_pid: u32,
-    },
-    Confirm {
-        hosts: &'a [String],
-        allow_pin: bool,
-    },
-    CompleteSystemAgent,
-    PromptMasterPassword {
-        purpose: &'a str,
-        confirm: bool,
-    },
-    PromptSshPassword {
-        host_label: &'a str,
-    },
-    StorePinCredential {
-        master_password: &'a str,
-    },
-    PromptPin,
-    RemovePinCredential,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub(super) enum HelperResponse {
-    Enrolled,
-    Unlocked {
-        master_password: SecretString,
-    },
-    Approved,
-    SystemAgentReady,
-    MasterPasswordEntered {
-        master_password: SecretString,
-    },
-    SshPasswordEntered {
-        ssh_password: SecretString,
-    },
-    PinEntered {
-        pin: SecretString,
-    },
-    PinRejected,
-    PinCredentialStored,
-    PinCredentialRemoved,
-    ApprovalStatus {
-        touch_id_enrolled: bool,
-        pin_credential_stored: bool,
-    },
-    Error {
-        code: String,
-        message: String,
-    },
-}
 
 pub(super) struct HelperProcess {
     child: Child,
@@ -195,7 +124,16 @@ pub(super) fn helper_path() -> Option<PathBuf> {
                 .join("sloosh-approval"),
         )
     }
-    #[cfg(not(target_os = "macos"))]
+    // Every Linux package keeps the helper beside the app and the daemon.
+    #[cfg(target_os = "linux")]
+    {
+        Some(
+            std::env::current_exe()
+                .ok()?
+                .with_file_name("sloosh-approval"),
+        )
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     None
 }
 

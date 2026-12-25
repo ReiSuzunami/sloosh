@@ -22,6 +22,7 @@ struct Args {
 #[tokio::main]
 async fn main() {
     init_tracing();
+    sloosh::disable_core_dumps();
     let args = Args::parse();
 
     if let Err(error) = sloosh::daemon::run_with_dangerous_bypass(
