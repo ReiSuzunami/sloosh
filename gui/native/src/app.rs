@@ -29,7 +29,19 @@ enum Service {
 enum Vault {
     Missing,
     Locked,
-    Unlocked { hosts: usize, pin: bool },
+    Unlocked {
+        hosts: usize,
+        pin: bool,
+        touch_id: bool,
+    },
+}
+
+/// Whether Touch ID unlocks the vault. Linux has no biometric unlock.
+async fn touch_id_enrolled() -> bool {
+    cfg!(target_os = "macos")
+        && native_approval::status()
+            .await
+            .is_ok_and(|status| status.touch_id_enrolled)
 }
 
 type Outcome<T> = Result<T, String>;
@@ -67,12 +79,26 @@ async fn open(password: SecretString) -> Outcome<Vault> {
     Ok(Vault::Unlocked {
         hosts: hosts.len(),
         pin,
+        touch_id: touch_id_enrolled().await,
     })
 }
 
-/// Unlock by PIN when it is on. PIN needs the stored credential, so without it
-/// the Master Password takes over and the window says why.
+/// Unlock by Touch ID, then PIN, when they are on. Cancelling Touch ID moves
+/// on to PIN. PIN needs the stored credential, so without it the Master
+/// Password takes over and the window says why.
 async fn unlock() -> Outcome<Vault> {
+    if touch_id_enrolled().await {
+        match native_approval::unlock_with_touch_id().await {
+            Ok(password) => return open(password).await,
+            // Helper covers Touch ID failing or changed fingerprints.
+            Err(
+                NativeApprovalError::Cancelled
+                | NativeApprovalError::NotEnrolled
+                | NativeApprovalError::Helper(_),
+            ) => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
     let mut purpose = "Unlock sloosh";
     if matches!(PinStore::current_user().status(), Ok(PinStatus::Ready)) {
         match native_approval::unlock_with_pin().await {
@@ -126,6 +152,16 @@ async fn turn_on_pin() -> Outcome<Vault> {
         let _ = native_approval::remove_pin_credential().await;
         return Err(error.to_string());
     }
+    open(password).await
+}
+
+async fn turn_on_touch_id() -> Outcome<Vault> {
+    let error = |error: NativeApprovalError| error.to_string();
+    let password = native_approval::prompt_master_password("Turn on Touch ID", false)
+        .await
+        .map_err(error)?;
+    // Enrolling checks the password against the vault before Touch ID asks.
+    native_approval::enroll(&password).await.map_err(error)?;
     open(password).await
 }
 
@@ -227,6 +263,26 @@ fn content() -> impl IntoElement {
                 .flex_row()
                 .gap(px(8.0))
                 .justify_end()
+                .child(when(
+                    move || {
+                        cfg!(target_os = "macos")
+                            && matches!(
+                                opened.get(),
+                                Vault::Unlocked {
+                                    touch_id: false,
+                                    ..
+                                }
+                            )
+                    },
+                    move || {
+                        action(
+                            || "Turn on Touch ID",
+                            Emphasis::Outline,
+                            move || busy.get(),
+                            move || start(busy, problem, opened, turn_on_touch_id()),
+                        )
+                    },
+                ))
                 .child(when(
                     move || matches!(opened.get(), Vault::Unlocked { pin: false, .. }),
                     move || {
