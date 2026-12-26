@@ -137,57 +137,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  macos-x86_64:
-    name: Build macOS x86_64
-    needs: preflight
-    runs-on: macos-15-intel
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "11.0"
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-
-      - uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88
-        with:
-          toolchain: stable
-          target: x86_64-apple-darwin
-
-      - name: Test natively
-        run: cargo test --all-targets --all-features --locked --target x86_64-apple-darwin
-
-      - name: Build release slice
-        run: |
-          cargo build --release --bins --locked --target x86_64-apple-darwin
-          corepack enable
-          corepack prepare "$(node -p "require('./gui/package.json').packageManager")" --activate
-          pnpm --dir gui install --frozen-lockfile
-          pnpm --dir gui build
-          cargo build --manifest-path gui/src-tauri/Cargo.toml \
-            --release --locked --features custom-protocol \
-            --target x86_64-apple-darwin
-          cargo test --manifest-path gui/src-tauri/Cargo.toml \
-            --locked --target x86_64-apple-darwin
-
-      - name: Smoke test
-        run: |
-          test "$(target/x86_64-apple-darwin/release/sloosh --version)" = \
-            "sloosh ${{ needs.preflight.outputs.version }}"
-          test "$(target/x86_64-apple-darwin/release/slooshd --version)" = \
-            "slooshd ${{ needs.preflight.outputs.version }}"
-          mkdir -p artifacts
-          cp target/x86_64-apple-darwin/release/sloosh artifacts/sloosh-cli
-          cp target/x86_64-apple-darwin/release/slooshd artifacts/slooshd
-          cp gui/src-tauri/target/x86_64-apple-darwin/release/Sloosh \
-            artifacts/sloosh-gui
-
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: macos-x86_64-slice
-          path: artifacts
-          if-no-files-found: error
-          retention-days: 1
-
   linux-x86_64-musl:
     name: Build Linux x86_64 musl
     needs: preflight
@@ -264,9 +213,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  macos-universal:
-    name: Assemble macOS universal binary
-    needs: [preflight, macos-arm64, macos-x86_64]
+  macos-package:
+    name: Sign and package macOS arm64
+    needs: [preflight, macos-arm64]
     runs-on: blacksmith-6vcpu-macos-15
     environment: release
     permissions:
@@ -280,11 +229,6 @@ jobs:
         with:
           name: macos-arm64-slice
           path: slices/arm64
-
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: macos-x86_64-slice
-          path: slices/x86_64
 
       - name: Import macOS signing identity
         shell: bash
@@ -331,7 +275,7 @@ jobs:
             -c "$MACOS_SIGNING_IDENTITY" "$keychain_path" >/dev/null
           echo "Imported macOS signing identity: $MACOS_SIGNING_IDENTITY"
 
-      - name: Assemble, sign, and package
+      - name: Sign and package
         shell: bash
         env:
           SLOOSH_MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
@@ -339,17 +283,11 @@ jobs:
         run: |
           set -euo pipefail
           version="${{ needs.preflight.outputs.version }}"
-          package="sloosh-$version-macos-universal"
+          package="sloosh-$version-macos-arm64"
           mkdir -p "dist/root/$package"
-          lipo -create slices/arm64/sloosh-cli slices/x86_64/sloosh-cli \
-            -output "dist/root/$package/sloosh"
-          lipo -create slices/arm64/slooshd slices/x86_64/slooshd \
-            -output "dist/root/$package/slooshd"
-          lipo -create slices/arm64/sloosh-gui slices/x86_64/sloosh-gui \
-            -output dist/sloosh-gui
-          chmod 0755 "dist/root/$package/sloosh"
-          chmod 0755 "dist/root/$package/slooshd"
-          chmod 0755 dist/sloosh-gui
+          install -m 0755 slices/arm64/sloosh-cli "dist/root/$package/sloosh"
+          install -m 0755 slices/arm64/slooshd "dist/root/$package/slooshd"
+          install -m 0755 slices/arm64/sloosh-gui dist/sloosh-gui
           codesign --force \
             --keychain "$SLOOSH_MACOS_SIGNING_KEYCHAIN" \
             --sign "$SLOOSH_MACOS_SIGNING_IDENTITY" \
@@ -372,8 +310,7 @@ jobs:
               exit 1
             fi
             archs="$(lipo -archs "dist/root/$package/$name")"
-            [[ " $archs " == *" arm64 "* ]]
-            [[ " $archs " == *" x86_64 "* ]]
+            [[ "$archs" == "arm64" ]]
             test "$("dist/root/$package/$name" --version)" = "$name $version"
           done
           install -m 0644 README.md README.en.md SECURITY.md SUPPORT.md \
@@ -395,7 +332,7 @@ jobs:
           find "dist/root/$package" -exec touch -h -t "$archive_time" {} +
           COPYFILE_DISABLE=1 tar -C dist/root \
             --uid 0 --gid 0 --uname root --gname root -cf - "$package" |
-            gzip -n > dist/sloosh-macos-universal.tar.gz
+            gzip -n > dist/sloosh-macos-arm64.tar.gz
           scripts/package-macos.sh \
             "$version" \
             "dist/root/$package/slooshd" \
@@ -404,10 +341,10 @@ jobs:
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: release-macos-universal
+          name: release-macos-arm64
           path: |
-            dist/sloosh-macos-universal.tar.gz
-            dist/Sloosh-*-macos-universal.dmg
+            dist/sloosh-macos-arm64.tar.gz
+            dist/Sloosh-*-macos-arm64.dmg
           if-no-files-found: error
           retention-days: 7
 
@@ -422,7 +359,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [preflight, linux-x86_64-musl, macos-universal]
+    needs: [preflight, linux-x86_64-musl, macos-package]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

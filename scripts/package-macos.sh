@@ -3,7 +3,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 <version> <universal-slooshd> <universal-sloosh-gui> <output-directory>" >&2
+  echo "usage: $0 <version> <arm64-slooshd> <arm64-sloosh-gui> <output-directory>" >&2
   exit 2
 }
 
@@ -19,11 +19,11 @@ output_dir="$4"
   exit 2
 }
 [[ -f "$daemon_binary" && -x "$daemon_binary" ]] || {
-  echo "universal daemon is missing or not executable: $daemon_binary" >&2
+  echo "arm64 daemon is missing or not executable: $daemon_binary" >&2
   exit 2
 }
 [[ -f "$gui_binary" && -x "$gui_binary" ]] || {
-  echo "universal GUI binary is missing or not executable: $gui_binary" >&2
+  echo "arm64 GUI binary is missing or not executable: $gui_binary" >&2
   exit 2
 }
 [[ "$(uname -s)" == "Darwin" ]] || {
@@ -136,7 +136,7 @@ approval_contents="$approval_app/Contents"
 stage="$tmp_dir/stage"
 background="$stage/.background/background.png"
 rw_dmg="$tmp_dir/Sloosh-rw.dmg"
-dmg="$output_dir/Sloosh-$version-macos-universal.dmg"
+dmg="$output_dir/Sloosh-$version-macos-arm64.dmg"
 volume_name="Sloosh $version"
 marketing_version="${version%%[-+]*}"
 
@@ -216,8 +216,8 @@ for bundled_binary in "$contents/MacOS/Sloosh" "$contents/Helpers/slooshd"; do
     LC_ALL=C sort |
     paste -sd ' ' -
   )"
-  [[ "$archs" == "arm64 x86_64" ]] || {
-    echo "expected arm64 and x86_64 slices in $bundled_binary, got: $archs" >&2
+  [[ "$archs" == "arm64" ]] || {
+    echo "expected only an arm64 slice in $bundled_binary, got: $archs" >&2
     exit 1
   }
 done
@@ -240,21 +240,14 @@ done
 
 test "$("$contents/Helpers/slooshd" --version)" = "slooshd $version"
 sdk_path="$(xcrun --sdk macosx --show-sdk-path)"
-for arch in arm64 x86_64; do
-  xcrun swiftc \
-    -swift-version 5 \
-    -O \
-    -target "$arch-apple-macos11.0" \
-    -sdk "$sdk_path" \
-    "$approval_source" \
-    -o "$tmp_dir/sloosh-approval-$arch"
-done
-
 mkdir -p "$approval_contents/MacOS" "$approval_contents/Resources"
-lipo -create \
-  "$tmp_dir/sloosh-approval-arm64" \
-  "$tmp_dir/sloosh-approval-x86_64" \
-  -output "$approval_contents/MacOS/sloosh-approval"
+xcrun swiftc \
+  -swift-version 5 \
+  -O \
+  -target arm64-apple-macos11.0 \
+  -sdk "$sdk_path" \
+  "$approval_source" \
+  -o "$approval_contents/MacOS/sloosh-approval"
 chmod 0755 "$approval_contents/MacOS/sloosh-approval"
 install -m 0644 "$approval_info" "$approval_contents/Info.plist"
 install -m 0644 "$contents/Resources/Sloosh.icns" \
@@ -271,8 +264,8 @@ approval_archs="$(
     LC_ALL=C sort |
     paste -sd ' ' -
 )"
-[[ "$approval_archs" == "arm64 x86_64" ]] || {
-  echo "expected universal native approval helper, got: $approval_archs" >&2
+[[ "$approval_archs" == "arm64" ]] || {
+  echo "expected arm64 native approval helper, got: $approval_archs" >&2
   exit 1
 }
 sign_code "$approval_contents/MacOS/sloosh-approval"
@@ -287,22 +280,15 @@ verify_stable_signing_requirement "$contents/Helpers/slooshd"
 verify_stable_signing_requirement "$contents/MacOS/Sloosh"
 verify_stable_signing_requirement "$app"
 
-for arch in arm64 x86_64; do
-  xcrun swiftc \
-    -swift-version 5 \
-    -O \
-    -target "$arch-apple-macos11.0" \
-    -sdk "$sdk_path" \
-    "$installer_source" \
-    -o "$tmp_dir/install-sloosh-$arch"
-done
-
 mkdir -p "$installer_contents/MacOS" "$installer_contents/Helpers" \
   "$installer_contents/Resources"
-lipo -create \
-  "$tmp_dir/install-sloosh-arm64" \
-  "$tmp_dir/install-sloosh-x86_64" \
-  -output "$installer_contents/MacOS/install-sloosh"
+xcrun swiftc \
+  -swift-version 5 \
+  -O \
+  -target arm64-apple-macos11.0 \
+  -sdk "$sdk_path" \
+  "$installer_source" \
+  -o "$installer_contents/MacOS/install-sloosh"
 chmod 0755 "$installer_contents/MacOS/install-sloosh"
 ditto "$app" "$installer_contents/Helpers/Sloosh.app"
 install -m 0644 "$contents/Resources/Sloosh.icns" \
@@ -326,8 +312,8 @@ installer_archs="$(
     LC_ALL=C sort |
     paste -sd ' ' -
 )"
-[[ "$installer_archs" == "arm64 x86_64" ]] || {
-  echo "expected universal installer, got: $installer_archs" >&2
+[[ "$installer_archs" == "arm64" ]] || {
+  echo "expected arm64 installer, got: $installer_archs" >&2
   exit 1
 }
 installer_minos_values="$(
@@ -447,7 +433,7 @@ test "$(
     tr ' ' '\n' |
     LC_ALL=C sort |
     paste -sd ' ' -
-)" = "arm64 x86_64"
+)" = "arm64"
 test "$(plutil -extract CFBundleDisplayName raw \
   "$mounted_installer/Contents/Info.plist")" = "Install Sloosh"
 test "$(
@@ -455,7 +441,7 @@ test "$(
     tr ' ' '\n' |
     LC_ALL=C sort |
     paste -sd ' ' -
-)" = "arm64 x86_64"
+)" = "arm64"
 codesign --verify --deep --strict --verbose=2 "$mounted_app"
 codesign --verify --deep --strict --verbose=2 "$mounted_installer"
 

@@ -35,14 +35,12 @@ cargo check --manifest-path gui/src-tauri/Cargo.toml --locked
 # Release binaries must embed the frontend rather than use devUrl:
 cargo build --manifest-path gui/src-tauri/Cargo.toml --locked --release \
   --features custom-protocol
-for target in aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-musl; do
+for target in aarch64-apple-darwin x86_64-unknown-linux-musl; do
   cargo deny --all-features --target "$target" \
     check advisories bans licenses sources
 done
-for target in aarch64-apple-darwin x86_64-apple-darwin; do
-  cargo deny --manifest-path gui/src-tauri/Cargo.toml --all-features \
-    --target "$target" check advisories bans licenses sources
-done
+cargo deny --manifest-path gui/src-tauri/Cargo.toml --all-features \
+  --target aarch64-apple-darwin check advisories bans licenses sources
 git diff --check
 ```
 

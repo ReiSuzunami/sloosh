@@ -42,12 +42,12 @@ git push origin "v$version"
 `.github/workflows/release.yml` builds and tests these release targets:
 
 - `aarch64-apple-darwin` on an Apple silicon runner;
-- `x86_64-apple-darwin` on an Intel runner;
 - `x86_64-unknown-linux-musl` on an x86_64 Linux runner.
 
-It combines `sloosh`, `slooshd`, and Tauri desktop slices into three universal
-binaries. The command-line archive contains the first two. The DMG contains
-only the desktop and private `slooshd`. The `macos-universal` job imports the
+macOS releases support Apple silicon only; Intel Macs are not built. The
+`macos-arm64` job builds and tests `sloosh`, `slooshd`, and the Tauri desktop.
+The command-line archive contains the first two. The DMG contains only the
+desktop and private `slooshd`. The `macos-package` job imports the
 fixed self-signed release identity from the protected `release` environment,
 signs the command-line binaries, payload, native approval helper, and installer,
 then deletes its temporary Keychain. It packages Linux, generates
@@ -68,7 +68,7 @@ The environment should require a reviewer and allow only release tags. Never
 commit the `.p12`, private key, or passwords. Reuse the same certificate across
 releases: replacing it changes the code designated requirement and requires
 existing macOS Keychain approval credentials to be enrolled again.
-The approval gates `macos-universal`; `publish` depends on that signed job and
+The approval gates `macos-package`; `publish` depends on that signed job and
 therefore does not request a second environment approval.
 
 Local packaging defaults to ad-hoc signing. To reproduce release signing, make
@@ -78,7 +78,7 @@ the same identity available in a local Keychain:
 SLOOSH_MACOS_SIGNING_IDENTITY="Sloosh Release Signing 2026" \
 SLOOSH_MACOS_SIGNING_KEYCHAIN="$HOME/Library/Keychains/login.keychain-db" \
 scripts/package-macos.sh \
-  "$version" path/to/universal/slooshd path/to/universal/Sloosh dist
+  "$version" path/to/arm64/slooshd path/to/arm64/Sloosh dist
 ```
 
 The fixed certificate creates a stable signing identity but remains
@@ -103,7 +103,7 @@ Extract both archives and run `sloosh --version` and `slooshd --version`. On
 macOS, also verify the DMG and its app bundle:
 
 ```sh
-dmg="Sloosh-$version-macos-universal.dmg"
+dmg="Sloosh-$version-macos-arm64.dmg"
 hdiutil verify "$dmg"
 mount_dir="$(mktemp -d)"
 hdiutil attach -nobrowse -readonly -mountpoint "$mount_dir" "$dmg"
@@ -125,7 +125,7 @@ hdiutil detach "$mount_dir"
 rmdir "$mount_dir"
 ```
 
-Both architecture checks must report `x86_64 arm64` in either order. Opening
+Every architecture check must report only `arm64`. Opening
 the DMG must show one large, centered `Install Sloosh` app. The package script
 also installs the payload twice in a temporary sandbox, verifies that a fresh
 install stops an existing sibling daemon, forces a staged replacement failure
@@ -138,7 +138,9 @@ as notarized until Developer ID signing and Apple notarization are configured.
 ## Homebrew tap
 
 After the GitHub assets are final, update the tap formula URLs and SHA-256
-values for both platform archives. The formula must install both binaries:
+values for both platform archives. The macOS archive is
+`sloosh-macos-arm64.tar.gz` and supports Apple silicon only. The formula must
+install both binaries:
 
 ```ruby
 def install

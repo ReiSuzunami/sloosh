@@ -31,8 +31,8 @@ out-of-band human approval. Agents never receive secrets.
 Once prebuilt versions are available, download one from the
 [latest GitHub Release](https://github.com/ReiSuzunami/sloosh/releases/latest):
 
-- macOS desktop control plane: `Sloosh-<version>-macos-universal.dmg`
-- macOS command-line package: `sloosh-macos-universal.tar.gz`
+- macOS desktop control plane (Apple silicon): `Sloosh-<version>-macos-arm64.dmg`
+- macOS command-line package (Apple silicon): `sloosh-macos-arm64.tar.gz`
 - Linux x86_64: `sloosh-linux-x86_64-musl.tar.gz`
 
 The DMG installs only the desktop control plane and its private daemon; it does

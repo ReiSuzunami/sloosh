@@ -17,19 +17,24 @@ When available, download these files from the
 
 | Platform | File |
 |---|---|
-| macOS 11 or newer, Apple silicon or Intel | `Sloosh-<version>-macos-universal.dmg` or `sloosh-macos-universal.tar.gz` |
+| macOS 11 or newer on Apple silicon | `Sloosh-<version>-macos-arm64.dmg` or `sloosh-macos-arm64.tar.gz` |
 | Linux x86_64 with readable procfs | `sloosh-linux-x86_64-musl.tar.gz` |
 
 Download `SHA256SUMS` from the same release and run the corresponding commands
 below in your download directory. A failed check stops before opening,
-extracting, or installing. The DMG example uses v0.3.4; set `file` to the exact
-filename you downloaded if using another version.
+extracting, or installing. In the DMG example, replace `<version>` with the
+release version you downloaded.
+
+Intel Macs are not supported. Releases through v0.3.5 published universal
+files named `Sloosh-<version>-macos-universal.dmg` and
+`sloosh-macos-universal.tar.gz`; set `file` to the exact filename you
+downloaded when installing one of those releases.
 
 macOS DMG:
 
 ```sh
 (
-  file="Sloosh-0.3.4-macos-universal.dmg"
+  file="Sloosh-<version>-macos-arm64.dmg"
   checksum=$(awk -v file="$file" '
     substr($0, 65) == "  " file { count++; line = $0 }
     END {
@@ -64,7 +69,7 @@ macOS archive alternative:
 
 ```sh
 (
-  file="sloosh-macos-universal.tar.gz"
+  file="sloosh-macos-arm64.tar.gz"
   checksum=$(awk -v file="$file" '
     substr($0, 65) == "  " file { count++; line = $0 }
     END {

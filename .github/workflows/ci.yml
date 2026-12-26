@@ -224,18 +224,12 @@ jobs:
           - package: cli-macos-arm64
             manifest: Cargo.toml
             target: aarch64-apple-darwin
-          - package: cli-macos-x86_64
-            manifest: Cargo.toml
-            target: x86_64-apple-darwin
           - package: cli-linux-musl
             manifest: Cargo.toml
             target: x86_64-unknown-linux-musl
           - package: desktop-macos-arm64
             manifest: gui/src-tauri/Cargo.toml
             target: aarch64-apple-darwin
-          - package: desktop-macos-x86_64
-            manifest: gui/src-tauri/Cargo.toml
-            target: x86_64-apple-darwin
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

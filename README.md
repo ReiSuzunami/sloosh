@@ -27,8 +27,8 @@ macOS bypass 自动用现有 Keychain 凭据解锁，重启／缓存过期后无
 [最新 GitHub Release](https://github.com/ReiSuzunami/sloosh/releases/latest)
 下载：
 
-- macOS 桌面控制面：`Sloosh-<version>-macos-universal.dmg`
-- macOS 命令行包：`sloosh-macos-universal.tar.gz`
+- macOS 桌面控制面（Apple silicon）：`Sloosh-<version>-macos-arm64.dmg`
+- macOS 命令行包（Apple silicon）：`sloosh-macos-arm64.tar.gz`
 - Linux x86_64：`sloosh-linux-x86_64-musl.tar.gz`
 
 DMG 只安装桌面控制面及其私有 daemon，不会把 `sloosh` CLI 放进 `PATH`。
