@@ -89,7 +89,7 @@ jobs:
   macos-arm64:
     name: Build macOS arm64
     needs: preflight
-    runs-on: macos-15
+    runs-on: blacksmith-6vcpu-macos-15
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
@@ -267,7 +267,7 @@ jobs:
   macos-universal:
     name: Assemble macOS universal binary
     needs: [preflight, macos-arm64, macos-x86_64]
-    runs-on: macos-15
+    runs-on: blacksmith-6vcpu-macos-15
     environment: release
     permissions:
       contents: read
